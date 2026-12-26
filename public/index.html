@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f2924">
+    <title>TOCARD IA — Courses du jour</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="TOCARD IA, accueil">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>TOCARD <b>IA</b></span>
+        </a>
+        <span class="live-indicator"><span></span> DONNÉES DU JOUR</span>
+      </header>
+
+      <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">L’ESSENTIEL DES COURSES</p>
+        <h1 id="page-title">Le programme<br><em>du jour.</em></h1>
+        <p class="intro">Choisissez une course pour découvrir une sélection indicative fondée sur les performances et les données publiques de Geny, recoupées avec ZEturf.</p>
+      </section>
+
+      <section class="race-panel" aria-labelledby="race-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">AUJOURD’HUI</p>
+            <h2 id="race-heading">Les courses</h2>
+          </div>
+          <button class="refresh" id="refresh-button" type="button" aria-label="Actualiser le programme">↻</button>
+        </div>
+        <p id="race-status" class="status" role="status">Récupération du programme…</p>
+        <div id="race-list" class="race-list"></div>
+      </section>
+
+      <section id="selection-panel" class="selection-panel" aria-labelledby="selection-heading" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">ANALYSE INDICATIVE</p>
+            <h2 id="selection-heading">La sélection</h2>
+          </div>
+          <span class="star-badge" aria-hidden="true">✳</span>
+        </div>
+        <p id="selection-status" class="status" role="status"></p>
+        <ol id="selection-list" class="selection-list"></ol>
+        <div id="method-note" class="method-note"></div>
+      </section>
+
+      <footer class="footer">
+        <p>Une heuristique transparente, pas une probabilité de victoire. Aucun gain n’est garanti.</p>
+        <p id="source-note">Les données de courses sont récupérées sur Geny ; les sélections publiques ZEturf servent de recoupement.</p>
+      </footer>
+    </main>
+  </body>
+</html>

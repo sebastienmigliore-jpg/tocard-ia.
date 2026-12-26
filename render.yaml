@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: tocard-ia
+    runtime: node
+    plan: free
+    buildCommand: node --version
+    startCommand: node server.mjs
+    healthCheckPath: /
+    autoDeploy: true
