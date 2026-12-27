@@ -37,7 +37,9 @@ test("serves the app and exposes race selection API data", async (context) => {
 
   const appResponse = await fetch(origin);
   assert.equal(appResponse.status, 200);
-  assert.match(await appResponse.text(), /TOCARD/);
+  const appHtml = await appResponse.text();
+  assert.match(appHtml, /TOCARD/);
+  assert.match(appHtml, /daily-selection-list/);
 
   const raceResponse = await fetch(`${origin}/api/races`);
   assert.equal(raceResponse.status, 200);
@@ -47,4 +49,12 @@ test("serves the app and exposes race selection API data", async (context) => {
   const selection = await selectionResponse.json();
   assert.equal(selectionResponse.status, 200);
   assert.deepEqual(selection.selections.map(({ number }) => number), [1]);
+
+  let daily = await (await fetch(`${origin}/api/daily-selections`)).json();
+  for (let attempt = 0; daily.refreshing && attempt < 10; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    daily = await (await fetch(`${origin}/api/daily-selections`)).json();
+  }
+  assert.equal(daily.refreshing, false);
+  assert.deepEqual(daily.races[0].selections.map(({ number }) => number), [1]);
 });

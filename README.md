@@ -1,7 +1,7 @@
 # TOCARD IA
 
-Programme du jour et sélections indicatives de chevaux à grosse cote à partir
-des pages publiques de Geny, avec recoupement des choix ZEturf.
+Programme du jour et outsiders indicatifs issus des pages publiques Geny, avec
+recoupement des pronostics publiés par ZEturf et Canalturf.
 
 ## Lancer l'application
 
@@ -24,9 +24,10 @@ connectée et redéploiera à chaque mise à jour.
 ## Méthode et limites
 
 - Le programme, les partants, les musiques et les cotes de référence sont lus
-  sur les pages publiques Geny. Le pronostic ZEturf est utilisé comme signal
-  indépendant si sa page et son `robots.txt` autorisent la lecture. Canalturf et
-  Equidia restent accessibles par liens manuels dans l’application.
+  sur les pages publiques Geny. Les sélections éditoriales de Geny ainsi que
+  les pronostics ZEturf et Canalturf sont intégrés comme signaux indépendants
+  lorsque leurs pages et `robots.txt` autorisent la lecture. Equidia reste
+  accessible par lien manuel.
 - Les pages ne sont consultées qu'à la demande, mises en cache brièvement et
   lues avec un délai entre les requêtes. Les refus 403/429 et les interdictions
   de `robots.txt` ne sont jamais contournés.
@@ -44,9 +45,14 @@ connectée et redéploiera à chaque mise à jour.
   est affiché s’il est publié, sans lui attribuer un taux de réussite non
   vérifié. Le classement n’est pas une probabilité de victoire et ne garantit
   aucun gain ; les preuves disponibles sont affichées dans l’application.
-- Le connecteur Geny est isolé dans `src/providers/`. Les pages publiques
-  peuvent évoluer ; une source inaccessible ou modifiée est signalée au lieu
-  d’être remplacée silencieusement.
+- Le programme et les outsiders des courses à venir sont analysés en arrière-
+  plan et affichés dans une colonne dédiée. L’analyse se relance à l’ouverture
+  du jour, sur actualisation manuelle, et au plus toutes les 15 minutes.
+- Les connecteurs Geny, ZEturf et Canalturf sont isolés dans `src/providers/`.
+  L’application n’aspire pas tous les sites existants : seules les sources
+  publiques reconnues, lisibles et autorisées par leurs règles sont utilisées.
+  Une source inaccessible ou modifiée est signalée au lieu d’être remplacée
+  silencieusement.
 
 ## Vérifier
 

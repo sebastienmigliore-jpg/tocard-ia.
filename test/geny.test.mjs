@@ -7,6 +7,7 @@ import {
   parseGenyPartants,
   parseGenyProfileStats,
   parseGenyProgramme,
+  parseGenySelections,
   parseGenySearchResults,
 } from "../src/providers/geny.mjs";
 
@@ -71,6 +72,24 @@ test("reads race numbers and URLs from the public Geny daily program", () => {
     sourceUrl: "https://www.geny.com/course/123-2026-12-26-vincennes-prix-du-test/partants-pronostics",
     date: "2026-12-26",
   }]);
+});
+
+test("reads Geny base and outsider tips from the public race page", () => {
+  const payload = JSON.stringify({
+    geny: {
+      metaData: {
+        listeBase: [{ numero: 3 }, { numero: 8 }],
+        listeBelleChance: [{ numero: 4 }],
+        listeOutsider: [{ numero: 11 }, { numero: 6 }],
+      },
+    },
+  });
+  const html = `<script>self.__next_f.push([1,${JSON.stringify(payload)}])</script>`;
+
+  assert.deepEqual(parseGenySelections(html), {
+    ranks: [3, 8, 4, 11, 6],
+    outsiderRanks: [11, 6],
+  });
 });
 
 test("extracts Geny runners, recent form and reference odds without guessing missing quotes", () => {

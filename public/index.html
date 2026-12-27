@@ -21,20 +21,33 @@
       <section class="hero" aria-labelledby="page-title">
         <p class="eyebrow">L’ESSENTIEL DES COURSES</p>
         <h1 id="page-title">Le programme<br><em>du jour.</em></h1>
-        <p class="intro">Choisissez une course pour découvrir une sélection indicative fondée sur les performances et les données publiques de Geny, recoupées avec ZEturf.</p>
+        <p class="intro">Le programme et les outsiders du jour, classés avec les données publiques de Geny et recoupés avec ZEturf.</p>
       </section>
 
-      <section class="race-panel" aria-labelledby="race-heading">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">AUJOURD’HUI</p>
-            <h2 id="race-heading">Les courses</h2>
+      <div class="dashboard-grid">
+        <section class="race-panel" aria-labelledby="race-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">AUJOURD’HUI</p>
+              <h2 id="race-heading">Les courses</h2>
+            </div>
+            <button class="refresh" id="refresh-button" type="button" aria-label="Actualiser le programme et les outsiders">↻</button>
           </div>
-          <button class="refresh" id="refresh-button" type="button" aria-label="Actualiser le programme">↻</button>
-        </div>
-        <p id="race-status" class="status" role="status">Récupération du programme…</p>
-        <div id="race-list" class="race-list"></div>
-      </section>
+          <p id="race-status" class="status" role="status">Récupération du programme…</p>
+          <div id="race-list" class="race-list"></div>
+        </section>
+
+        <section class="daily-panel" aria-labelledby="daily-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">COTES > 20/1</p>
+              <h2 id="daily-heading">Les outsiders du jour</h2>
+            </div>
+          </div>
+          <p id="daily-status" class="status" role="status">Préparation de l’analyse quotidienne…</p>
+          <div id="daily-selection-list" class="daily-selection-list" aria-live="polite"></div>
+        </section>
+      </div>
 
       <section id="selection-panel" class="selection-panel" aria-labelledby="selection-heading" hidden>
         <div class="section-heading">
@@ -51,7 +64,7 @@
 
       <footer class="footer">
         <p>Une heuristique transparente, pas une probabilité de victoire. Aucun gain n’est garanti.</p>
-        <p id="source-note">Les données de courses sont récupérées sur Geny ; les sélections publiques ZEturf servent de recoupement.</p>
+        <p id="source-note">Geny fournit programme et partants ; ZEturf et Canalturf recoupent les choix lorsqu’ils sont publiés.</p>
       </footer>
     </main>
   </body>

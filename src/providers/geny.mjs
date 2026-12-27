@@ -288,6 +288,24 @@ export function parseGenyPartants(html) {
   return starters;
 }
 
+export function parseGenySelections(html) {
+  const flight = nextFlightText(html);
+  const marker = flight.indexOf('"geny":');
+  if (marker < 0) return { ranks: [], outsiderRanks: [] };
+  const start = flight.indexOf("{", marker);
+  if (start < 0) return { ranks: [], outsiderRanks: [] };
+  const data = extractBalancedJson(flight, start);
+  const meta = data?.metaData;
+  if (!meta) return { ranks: [], outsiderRanks: [] };
+  const numbers = (items) => [...new Set((items ?? [])
+    .map((item) => Number(item?.numero ?? item?.number))
+    .filter((number) => Number.isInteger(number) && number > 0 && number <= 30))];
+  return {
+    ranks: numbers([...(meta.listeBase ?? []), ...(meta.listeBelleChance ?? []), ...(meta.listeOutsider ?? [])]),
+    outsiderRanks: numbers(meta.listeOutsider),
+  };
+}
+
 export function parseGenySearchResults(html) {
   const pattern = /popUp\(\s*['"]fr\/(jockey|entraineur)\/(\d+)['"][^>]*>\s*<strong>\s*(?:Jockey|Entra[iî]neur)\s*-\s*([^<]+?)\s*<\/strong>/gi;
   const results = new Map();
@@ -431,16 +449,20 @@ export function createGenyProvider({
       const { races, source } = await this.getTodayRaces();
       const race = races.find((item) => item.id === String(id));
       if (!race) throw new GenyError("La course choisie n’est plus présente dans le programme Geny du jour.");
-      const starters = parseGenyPartants(await getText(race.sourceUrl, CACHE_MS));
+      const raceHtml = await getText(race.sourceUrl, CACHE_MS);
+      const starters = parseGenyPartants(raceHtml);
       if (starters.length === 0) {
         throw new GenyError("Les partants ou les cotes de référence n’ont pas été reconnus sur la page Geny.");
       }
+      const genySelections = parseGenySelections(raceHtml);
       const sourceWarnings = starters.some((horse) => horse.winOdds === null)
         ? ["Une ou plusieurs cotes de référence Geny sont absentes."]
         : [];
       return {
         ...race,
         starters,
+        genyRanks: genySelections.ranks,
+        genyOutsiderRanks: genySelections.outsiderRanks,
         sourceWarnings,
         sources: [{ name: "Programme et partants Geny", url: race.sourceUrl }],
         fetchedAt: new Date(now()).toISOString(),

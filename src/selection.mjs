@@ -71,7 +71,13 @@ function podiumCount(performances) {
   )).length;
 }
 
-export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = MIN_WIN_ODDS } = {}) {
+export function createSelections(starters, {
+  zeturfRanks = [],
+  genyRanks = [],
+  genyOutsiderRanks = [],
+  canalturfRanks = [],
+  minimumWinOdds = MIN_WIN_ODDS,
+} = {}) {
   if (!Array.isArray(starters) || starters.length === 0) {
     return { selections: [], outsiderConfirmed: false, reason: "Aucun partant exploitable n’a été trouvé." };
   }
@@ -83,6 +89,7 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
     recentPodiums: Array.isArray(starter.performances) ? podiumCount(starter.performances) : 0,
     marketPlaceRank: null,
     zeturfRank: null,
+    genyRank: null,
   }));
 
   const placeMarket = [...horses]
@@ -117,6 +124,23 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
         return rank ? (zeturfRanks.length - rank + 1) / zeturfRanks.length : 0;
       })
     : horses.map(() => null);
+  const genyRankByNumber = new Map(genyRanks.map((number, index) => [Number(number), index + 1]));
+  const genyOutsiderSet = new Set(genyOutsiderRanks.map(Number));
+  const normalizedGeny = genyRanks.length
+    ? horses.map((horse) => {
+        const rank = genyRankByNumber.get(Number(horse.number));
+        horse.genyRank = rank ?? null;
+        return rank ? (genyRanks.length - rank + 1) / genyRanks.length : 0;
+      })
+    : horses.map(() => null);
+  const canalturfRankByNumber = new Map(canalturfRanks.map((number, index) => [Number(number), index + 1]));
+  const normalizedCanalturf = canalturfRanks.length
+    ? horses.map((horse) => {
+        const rank = canalturfRankByNumber.get(Number(horse.number));
+        horse.canalturfRank = rank ?? null;
+        return rank ? (canalturfRanks.length - rank + 1) / canalturfRanks.length : 0;
+      })
+    : horses.map(() => null);
 
   const ranked = horses.map((horse, index) => {
     const supportingSignals = [
@@ -125,6 +149,8 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
       normalizedEarnings[index],
       restScore(horse.daysRest),
       normalizedZeturf[index],
+      normalizedGeny[index],
+      normalizedCanalturf[index],
       normalizedDrivers[index],
       normalizedTrainers[index],
     ];
@@ -139,6 +165,8 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
         normalizedEarnings[index],
         restScore(horse.daysRest),
         normalizedZeturf[index],
+        normalizedGeny[index],
+        normalizedCanalturf[index],
         normalizedDrivers[index],
         normalizedTrainers[index],
       ].filter(Number.isFinite).length,
@@ -170,6 +198,9 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
       horse.owner ? `propriétaire ${horse.owner}` : null,
       Number.isFinite(horse.daysRest) ? `${horse.daysRest} jours de repos` : null,
       horse.zeturfRank ? `ZEturf ${horse.zeturfRank}e choix` : null,
+      horse.genyRank ? `Geny ${horse.genyRank}e choix` : null,
+      genyOutsiderSet.has(Number(horse.number)) ? "outsider repéré par Geny" : null,
+      horse.canalturfRank ? `Canalturf ${horse.canalturfRank}e choix` : null,
       validProfile(horse.driverStats) ? `driver ${Math.round(horse.driverStats.podiumRate)} % podium` : null,
       validProfile(horse.trainerStats) ? `entraîneur ${Math.round(horse.trainerStats.podiumRate)} % podium` : null,
     ].filter(Boolean),

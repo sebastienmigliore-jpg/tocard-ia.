@@ -1,14 +1,18 @@
 const raceList = document.querySelector("#race-list");
 const raceStatus = document.querySelector("#race-status");
+const dailyStatus = document.querySelector("#daily-status");
+const dailySelectionList = document.querySelector("#daily-selection-list");
 const selectionPanel = document.querySelector("#selection-panel");
 const selectionStatus = document.querySelector("#selection-status");
 const selectionList = document.querySelector("#selection-list");
 const methodNote = document.querySelector("#method-note");
 const sourceNote = document.querySelector("#source-note");
 const refreshButton = document.querySelector("#refresh-button");
-const parisDate = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
+let dailyPollTimer = null;
+const parisDateFormatter = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" });
+let loadedParisDate = parisDateFormatter.format(new Date());
 const fallbackSources = [
-  { name: "Geny", url: `https://www.geny.com/programme/${parisDate}` },
+  { name: "Geny", url: `https://www.geny.com/programme/${loadedParisDate}` },
   { name: "ZEturf", url: "https://www.zeturf.fr/fr/programmes-et-pronostics-du-jour" },
   { name: "Canalturf", url: "https://www.canalturf.com/courses_liste_pronostics.php" },
   { name: "Equidia", url: "https://www.equidia.fr" },
@@ -87,6 +91,68 @@ function renderRaces(data) {
   renderSources(data, "Programme Geny");
 }
 
+function renderDailySelections(data) {
+  dailySelectionList.replaceChildren();
+  const selectedCount = data.races.reduce((total, race) => total + (race.selections?.length ?? 0), 0);
+  dailyStatus.textContent = data.refreshing
+    ? `Analyse automatique des courses : ${data.processed}/${data.total} terminée${data.processed > 1 ? "s" : ""}…`
+    : `${selectedCount} outsider${selectedCount === 1 ? "" : "s"} retenu${selectedCount === 1 ? "" : "s"} sur ${data.races.length} course${data.races.length === 1 ? "" : "s"} analysée${data.races.length === 1 ? "" : "s"}${data.updatedAt ? ` · Mis à jour à ${new Date(data.updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : ""}.`;
+
+  for (const race of data.races) {
+    const card = document.createElement("article");
+    card.className = "daily-race";
+    card.append(textElement("h3", "daily-race-heading", [
+      race.time,
+      race.number,
+      race.name,
+    ].filter(Boolean).join(" · ")));
+
+    if (race.selections?.length) {
+      race.selections.forEach((horse) => {
+        const row = document.createElement("div");
+        row.className = "daily-horse";
+        row.append(
+          textElement("span", "daily-horse-name", horse.name),
+          textElement("span", "daily-horse-odds", `N° ${horse.number} · ${formatOdds(horse.winOdds)}/1`),
+        );
+        if (horse.evidence?.length) {
+          row.append(textElement("small", "", [
+            ...horse.evidence,
+            horse.driver?.name ? `Driver : ${horse.driver.name}` : "",
+            horse.trainer?.name ? `Entraîneur : ${horse.trainer.name}` : "",
+          ].filter(Boolean).join(" · ")));
+        }
+        card.append(row);
+      });
+    } else {
+      const status = race.status === "pending"
+        ? "Analyse en attente…"
+        : race.reason || "Aucun outsider confirmé pour cette course.";
+      card.append(textElement("p", "daily-race-status", status));
+    }
+
+    if (race.sources?.length) {
+      const links = document.createElement("p");
+      links.className = "daily-source-links";
+      race.sources.forEach((source, index) => {
+        if (index) links.append(document.createTextNode(" · "));
+        const anchor = document.createElement("a");
+        anchor.href = source.url;
+        anchor.target = "_blank";
+        anchor.rel = "noreferrer";
+        anchor.textContent = source.name;
+        links.append(anchor);
+      });
+      card.append(links);
+    }
+    dailySelectionList.append(card);
+  }
+
+  if (data.refreshing) {
+    dailyPollTimer = setTimeout(() => loadDailySelections(), 4_000);
+  }
+}
+
 function renderSelection(data, race) {
   selectionList.replaceChildren();
   selectionStatus.textContent = data.reason;
@@ -127,8 +193,20 @@ async function loadRaces() {
   raceList.replaceChildren();
   try {
     renderRaces(await request("/api/races"));
+    loadDailySelections();
   } catch (error) {
     showSourceFallback(raceStatus, error.message);
+  }
+}
+
+async function loadDailySelections(refresh = false) {
+  if (dailyPollTimer) clearTimeout(dailyPollTimer);
+  dailyStatus.textContent = refresh ? "Actualisation des outsiders du jour…" : "Analyse automatique des courses…";
+  try {
+    renderDailySelections(await request(`/api/daily-selections${refresh ? "?refresh=1" : ""}`));
+  } catch (error) {
+    dailySelectionList.replaceChildren();
+    showSourceFallback(dailyStatus, error.message);
   }
 }
 
@@ -145,5 +223,15 @@ async function loadSelection(race) {
   }
 }
 
-refreshButton.addEventListener("click", loadRaces);
+refreshButton.addEventListener("click", () => {
+  loadRaces();
+  loadDailySelections(true);
+});
 loadRaces();
+setInterval(() => {
+  const currentParisDate = parisDateFormatter.format(new Date());
+  if (currentParisDate === loadedParisDate) return;
+  loadedParisDate = currentParisDate;
+  loadRaces();
+  loadDailySelections(true);
+}, 60_000);

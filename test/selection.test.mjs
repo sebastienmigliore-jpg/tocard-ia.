@@ -38,6 +38,23 @@ test("uses an independent ZEturf pick to support a high-odds runner", () => {
   assert.match(result.selections[0].evidence.join(" "), /ZEturf 1e choix/);
 });
 
+test("combines the daily Geny and Canalturf tips with ZEturf", () => {
+  const result = createSelections([
+    horse(7, [4, 5, 6, 4, 5], { min: 28, max: 36 }),
+  ], {
+    genyRanks: [7, 3, 1],
+    genyOutsiderRanks: [7],
+    zeturfRanks: [7, 4, 3],
+    canalturfRanks: [7, 2, 1],
+  });
+
+  const evidence = result.selections[0].evidence.join(" ");
+  assert.match(evidence, /Geny 1e choix/);
+  assert.match(evidence, /outsider repéré par Geny/);
+  assert.match(evidence, /ZEturf 1e choix/);
+  assert.match(evidence, /Canalturf 1e choix/);
+});
+
 test("does not suppress high-odds runners when independent signals are unavailable", () => {
   const result = createSelections([
     horse(7, [2, 3, 6, 4, 5], { min: 22, max: 30 }),
