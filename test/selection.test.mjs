@@ -38,6 +38,17 @@ test("uses an independent ZEturf pick to support a high-odds runner", () => {
   assert.match(result.selections[0].evidence.join(" "), /ZEturf 1e choix/);
 });
 
+test("does not suppress a 20/1 runner with recent podium form when independent signals are unavailable", () => {
+  const result = createSelections([
+    horse(7, [2, 3, 6, 4, 5], { min: 22, max: 30 }),
+    horse(8, [5, 6, 7, 4, 5], { min: 25, max: 40 }),
+  ]);
+
+  assert.deepEqual(result.selections.map(({ number }) => number), [7]);
+  assert.equal(result.outsiderConfirmed, true);
+  assert.match(result.reason, /au moins une arrivée dans les trois premiers/);
+});
+
 test("uses valid Geny career statistics only when the profile has enough starts", () => {
   const result = createSelections([
     {
@@ -50,8 +61,9 @@ test("uses valid Geny career statistics only when the profile has enough starts"
     },
   ]);
 
-  assert.deepEqual(result.selections.map(({ number }) => number), [4]);
+  assert.deepEqual(result.selections.map(({ number }) => number), [4, 5]);
   assert.match(result.selections[0].evidence.join(" "), /driver 32 % podium/);
+  assert.doesNotMatch(result.selections[1].evidence.join(" "), /entraîneur/);
 });
 
 test("does not propose runners when Geny reference odds are missing", () => {

@@ -115,7 +115,6 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
       && horse.recentPodiums > 0
       && validOdds(horse.winOdds)
       && horse.winOdds.min >= minimumWinOdds
-      && horse.supportingSignalCount > 0
     ))
     .sort((left, right) => (
       right.placeScore - left.placeScore
@@ -139,7 +138,7 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
 
   let reason;
   if (selections.length > 0) {
-    reason = `Outsiders retenus : cote de référence Geny d’au moins ${minimumWinOdds}, au moins une arrivée récente dans les trois premiers et un signal de placement vérifiable. La cote peut évoluer et ce classement n’est pas une probabilité.`;
+    reason = `Outsiders retenus : cote de référence Geny d’au moins ${minimumWinOdds} et au moins une arrivée dans les trois premiers sur les cinq dernières performances. Les recoupements disponibles affinent le classement ; la cote peut évoluer et ce classement n’est pas une probabilité.`;
   } else if (ranked.every((horse) => !validOdds(horse.winOdds))) {
     reason = "Les cotes de référence Geny ne sont pas disponibles : impossible de confirmer une grosse cote sans les inventer.";
   } else {
