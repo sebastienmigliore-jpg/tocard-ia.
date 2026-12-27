@@ -14,7 +14,7 @@ function horse(number, performances, winOdds, placeOdds = null, careerPlaceRate 
   };
 }
 
-test("selects only high-odds runners with recent podium form and placement evidence", () => {
+test("ranks high-odds outsiders from recent form and available corroborating factors", () => {
   const result = createSelections([
     horse(1, [1, 1, 1, 1, 1], { min: 1.5, max: 2 }),
     horse(4, [2, 3, 6, 4, 5], { min: 22, max: 30 }, { min: 2, max: 3 }),
@@ -22,7 +22,7 @@ test("selects only high-odds runners with recent podium form and placement evide
     horse(8, [3, 4, 5, 6, 4], { min: 19, max: 25 }, { min: 2.5, max: 4 }),
   ]);
 
-  assert.deepEqual(result.selections.map(({ number }) => number), [4]);
+  assert.deepEqual(result.selections.map(({ number }) => number), [4, 5]);
   assert.equal(result.outsiderConfirmed, true);
   assert.equal(result.selections[0].recentPodiums, 2);
   assert.match(result.selections[0].evidence.join(" "), /cote placé/);
@@ -38,15 +38,15 @@ test("uses an independent ZEturf pick to support a high-odds runner", () => {
   assert.match(result.selections[0].evidence.join(" "), /ZEturf 1e choix/);
 });
 
-test("does not suppress a 20/1 runner with recent podium form when independent signals are unavailable", () => {
+test("does not suppress high-odds runners when independent signals are unavailable", () => {
   const result = createSelections([
     horse(7, [2, 3, 6, 4, 5], { min: 22, max: 30 }),
     horse(8, [5, 6, 7, 4, 5], { min: 25, max: 40 }),
   ]);
 
-  assert.deepEqual(result.selections.map(({ number }) => number), [7]);
+  assert.deepEqual(result.selections.map(({ number }) => number), [7, 8]);
   assert.equal(result.outsiderConfirmed, true);
-  assert.match(result.reason, /au moins une arrivée dans les trois premiers/);
+  assert.match(result.reason, /cote de référence Geny strictement supérieure/);
 });
 
 test("requires odds strictly above 20/1 and excludes a runner quoted at exactly 20/1", () => {
@@ -85,12 +85,34 @@ test("does not propose runners when Geny reference odds are missing", () => {
   assert.match(result.reason, /cotes de référence Geny ne sont pas disponibles/);
 });
 
-test("does not treat incomplete form or a runner without a recent podium as a place outsider", () => {
+test("allows consistent outsiders without a recent podium but rejects unanalysable runners", () => {
   const result = createSelections([
-    horse(4, [2, 3, 6, 4], { min: 22, max: 30 }, { min: 2, max: 3 }),
-    horse(5, [5, 6, 7, 4, 5], { min: 25, max: 40 }, { min: 5, max: 8 }),
+    horse(4, [5, 6, 7, 4, 5], { min: 22, max: 30 }),
+    horse(5, [null, null, null, null, null], { min: 25, max: 40 }),
   ]);
 
-  assert.deepEqual(result.selections, []);
-  assert.match(result.reason, /Aucun partant ne réunit/);
+  assert.deepEqual(result.selections.map(({ number }) => number), [4]);
+  assert.equal(result.selections[0].recentPodiums, 0);
+});
+
+test("includes earnings and rest evidence in the outsider analysis", () => {
+  const result = createSelections([
+    {
+      ...horse(7, [4, 5, 6, 4, 5], { min: 28, max: 36 }),
+      winOdds: { min: 28, max: 36, source: "cote de référence Geny" },
+      owner: "Écurie du Test",
+      earnings: 125000,
+      daysRest: 21,
+      driverStats: { starts: 50, podiumRate: 30 },
+    },
+  ]);
+
+  assert.deepEqual(result.selections[0].evidence, [
+    "forme récente 11/30",
+    "cote de référence Geny 28",
+    "gains carrière 125 000 €",
+    "propriétaire Écurie du Test",
+    "21 jours de repos",
+    "driver 30 % podium",
+  ]);
 });

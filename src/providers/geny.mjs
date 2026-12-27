@@ -6,6 +6,7 @@ const MIN_REQUEST_GAP_MS = 1_500;
 const CACHE_MS = 5 * 60 * 1_000;
 const PROFILE_CACHE_MS = 6 * 60 * 60 * 1_000;
 const MAX_PROFILE_LOOKUPS = 6;
+const MAX_HORSE_PROFILE_LOOKUPS = 10;
 
 export class GenyError extends Error {}
 
@@ -36,7 +37,7 @@ function parsePercent(value) {
 }
 
 function extractBalancedJson(text, start) {
-  let depth = 0;
+  const closingCharacters = [];
   let inString = false;
   for (let index = start; index < text.length; index += 1) {
     const char = text[index];
@@ -46,10 +47,13 @@ function extractBalancedJson(text, start) {
       continue;
     }
     if (char === '"') inString = true;
-    else if (char === "{") depth += 1;
-    else if (char === "}") {
-      depth -= 1;
-      if (depth === 0) return JSON.parse(text.slice(start, index + 1));
+    else if (char === "{") closingCharacters.push("}");
+    else if (char === "[") closingCharacters.push("]");
+    else if (char === "}" || char === "]") {
+      if (closingCharacters.pop() !== char) {
+        throw new GenyError("Données statistiques mal formées dans la fiche Geny.");
+      }
+      if (closingCharacters.length === 0) return JSON.parse(text.slice(start, index + 1));
     }
   }
   throw new GenyError("Données statistiques incomplètes dans la fiche Geny.");
@@ -114,10 +118,77 @@ function parseMusic(value) {
   const tokens = [...String(value ?? "").matchAll(/(\d{1,2}|D(?:a|m|q)?|T|A|R|NP|0)(?:['’]?[a-z]{0,2})/gi)];
   return tokens.slice(0, 5).map((match) => {
     const token = match[1].toUpperCase();
-    return /^\d+$/.test(token) && Number(token) >= 1 && Number(token) <= 6
+    return /^\d+$/.test(token) && Number(token) >= 1 && Number(token) <= 30
       ? Number(token)
       : null;
   });
+}
+
+function horseProfileValue(value) {
+  return typeof value === "string" ? value : value?.nom ?? value?.libelle ?? null;
+}
+
+function moneyValue(value) {
+  if (value && typeof value === "object") {
+    return moneyValue(value.total ?? value.montant ?? value.value ?? value.gains);
+  }
+  const normalized = String(value ?? "").replace(/\s/g, "").replace(",", ".").replace(/[^\d.]/g, "");
+  const amount = Number(normalized);
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+function performanceDate(performance) {
+  const date = performance?.reunion?.dateReunion
+    ?? performance?.dateReunion
+    ?? performance?.date
+    ?? null;
+  if (typeof date !== "string") return null;
+  const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/)
+    ?? date.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!match) return null;
+  const year = match[1].length === 4 ? Number(match[1]) : Number(match[3]);
+  const month = Number(match[2]);
+  const day = Number(match[1].length === 4 ? match[3] : match[1]);
+  const timestamp = Date.UTC(year, month - 1, day);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+export function parseGenyHorseProfile(html, raceDate) {
+  const flight = nextFlightText(html);
+  let horse = null;
+  const horseMarker = flight.indexOf('"cheval":');
+  if (horseMarker >= 0) {
+    const start = flight.indexOf("{", horseMarker);
+    if (start >= 0) horse = extractBalancedJson(flight, start);
+  }
+
+  const referenceDate = performanceDate({ date: raceDate });
+  let pastPerformances = [];
+  const performancesMarker = flight.indexOf('"performances":[');
+  if (performancesMarker >= 0) {
+    const start = flight.indexOf("[", performancesMarker);
+    const performances = extractBalancedJson(flight, start);
+    pastPerformances = performances
+      .map((performance) => ({
+        date: performanceDate(performance),
+        place: Number.isInteger(Number(performance?.rang)) && Number(performance.rang) > 0
+          ? Number(performance.rang)
+          : null,
+      }))
+      .filter((performance) => performance.date !== null
+        && (referenceDate === null || performance.date < referenceDate))
+      .sort((left, right) => right.date - left.date);
+  }
+
+  const latestDate = pastPerformances[0]?.date;
+  return {
+    owner: horseProfileValue(horse?.proprietaire),
+    earnings: moneyValue(horse?.gainsCarriere ?? horse?.totalGains ?? horse?.gains),
+    performances: pastPerformances.slice(0, 5).map(({ place }) => place),
+    daysRest: referenceDate !== null && latestDate !== undefined
+      ? Math.max(0, Math.floor((referenceDate - latestDate) / 86_400_000))
+      : null,
+  };
 }
 
 export function parseGenyProgramme(html, date) {
@@ -183,6 +254,8 @@ export function parseGenyPartants(html) {
     trainer: indexOf(/ENTRAINEUR/, 7),
     music: indexOf(/MUSIQUE/, 8),
     odds: indexOf(/COTE/, -1),
+    owner: indexOf(/PROPRIETAIRE/, -1),
+    earnings: indexOf(/GAINS/, -1),
   };
 
   const starters = [];
@@ -196,14 +269,18 @@ export function parseGenyPartants(html) {
 
     const music = htmlText(cells[columns.music] ?? "");
     const quote = columns.odds >= 0 ? numericValue(cells[columns.odds] ?? "") : null;
+    const profileReference = cells[columns.name].match(/(?:\/fr\/cheval\/(\d+)|_h(\d+))/i);
     starters.push({
       id: `${number}-${normalizeName(name).replaceAll(" ", "-")}`,
       number,
       name,
+      horseProfileId: profileReference ? Number(profileReference[1] ?? profileReference[2]) : null,
       music,
       performances: parseMusic(music),
       driver: htmlText(cells[columns.driver] ?? "") ? { name: htmlText(cells[columns.driver]) } : null,
       trainer: htmlText(cells[columns.trainer] ?? "") ? { name: htmlText(cells[columns.trainer]) } : null,
+      owner: columns.owner >= 0 ? htmlText(cells[columns.owner] ?? "") || null : null,
+      earnings: columns.earnings >= 0 ? moneyValue(cells[columns.earnings] ?? "") : null,
       winOdds: quote === null ? null : { min: quote, max: quote, source: "cote de référence Geny" },
       placeOdds: null,
     });
@@ -329,6 +406,12 @@ export function createGenyProvider({
     return stats ? { ...stats, name: person.name, url } : null;
   }
 
+  async function getHorseProfile(horseId, raceId, raceDate) {
+    const url = `${BASE_URL}/fr/cheval/${horseId}/course/${raceId}`;
+    const profile = parseGenyHorseProfile(await getText(url), raceDate);
+    return { ...profile, url };
+  }
+
   return {
     async getTodayRaces() {
       const date = parisDate(new Date(now()));
@@ -365,31 +448,53 @@ export function createGenyProvider({
       };
     },
 
-    async enrichStarters(starters) {
+    async enrichStarters(starters, { raceId, raceDate } = {}) {
       const shortlist = starters
         .filter((horse) => (
           Number.isFinite(horse.winOdds?.min)
-          && horse.winOdds.min >= 20
-          && Array.isArray(horse.performances)
-          && horse.performances.slice(0, 5).some((place) => Number(place) >= 1 && Number(place) <= 3)
+          && horse.winOdds.min > 20
+          && horse.horseProfileId
+          && raceId
+          && raceDate
         ))
-        .sort((left, right) => (
-          (left.placeOdds?.min ?? Number.MAX_SAFE_INTEGER)
-          - (right.placeOdds?.min ?? Number.MAX_SAFE_INTEGER)
-        ))
-        .slice(0, 3);
+        .slice(0, MAX_HORSE_PROFILE_LOOKUPS);
+
+      const horseProfileData = new Map();
+      const warnings = [];
+      const sources = [];
+      for (const horse of shortlist) {
+        try {
+          const profile = await getHorseProfile(horse.horseProfileId, raceId, raceDate);
+          horseProfileData.set(horse.id, profile);
+          sources.push({ name: `Fiche Geny — ${horse.name}`, url: profile.url });
+        } catch (error) {
+          warnings.push(error.message);
+        }
+      }
+
+      const horsesWithProfiles = starters.map((horse) => {
+        const profile = horseProfileData.get(horse.id);
+        if (!profile) return horse;
+        return {
+          ...horse,
+          owner: profile.owner ?? horse.owner,
+          earnings: profile.earnings ?? horse.earnings,
+          performances: profile.performances.some((place) => place !== null)
+            ? profile.performances
+            : horse.performances,
+          daysRest: profile.daysRest,
+          horseProfileUrl: profile.url,
+        };
+      });
 
       const people = new Map();
-      for (const horse of shortlist) {
+      for (const horse of horsesWithProfiles.filter((item) => item.winOdds?.min > 20)) {
         if (horse.driver?.name) people.set(`driver:${horse.driver.name}`, { kind: "driver", name: horse.driver.name });
         if (horse.trainer?.name) people.set(`trainer:${horse.trainer.name}`, { kind: "trainer", name: horse.trainer.name });
       }
 
       const profileStats = new Map();
-      const warnings = [];
-      const sources = people.size
-        ? [{ name: "Geny — profils drivers/entraîneurs", url: BASE_URL }]
-        : [];
+      if (people.size) sources.push({ name: "Geny — profils drivers/entraîneurs", url: BASE_URL });
       for (const [key, person] of [...people.entries()].slice(0, MAX_PROFILE_LOOKUPS)) {
         try {
           const profile = await getProfile(person.kind, person.name);
@@ -405,7 +510,7 @@ export function createGenyProvider({
         }
       }
 
-      const enriched = starters.map((horse) => ({
+      const enriched = horsesWithProfiles.map((horse) => ({
         ...horse,
         driverStats: profileStats.get(`driver:${horse.driver?.name}`) ?? null,
         trainerStats: profileStats.get(`trainer:${horse.trainer?.name}`) ?? null,

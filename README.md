@@ -30,19 +30,20 @@ connectée et redéploiera à chaque mise à jour.
 - Les pages ne sont consultées qu'à la demande, mises en cache brièvement et
   lues avec un délai entre les requêtes. Les refus 403/429 et les interdictions
   de `robots.txt` ne sont jamais contournés.
-- Le modèle exige une cote de référence Geny strictement supérieure à 20/1 et au moins une
-  arrivée dans les trois premiers sur les cinq dernières performances. Les
-  signaux complémentaires (choix ZEturf et statistiques de podium du driver ou
-  de l’entraîneur) améliorent le classement quand ils sont disponibles, mais
-  leur absence ne bloque pas les candidats confirmés par la cote et la forme.
-  Les profils Geny ambigus ou ayant moins de 20 courses sont exclus.
+- Le modèle ne garde que les cotes de référence Geny strictement supérieures à
+  20/1. Il ne requiert pas un podium dans les dernières courses : une forme
+  régulière, les gains carrière, le repos, les statistiques Geny du driver et
+  de l’entraîneur, et le choix ZEturf sont combinés quand ces données existent.
+  Les fiches de profil ambiguës ou ayant moins de 20 courses ne contribuent pas.
 - La cote de référence publiée par Geny est indicative et peut différer d’une
   cote gagnant finale. Une donnée absente n’est jamais inventée ni assimilée à
   zéro. Sans cote ou sans cinq performances lisibles, aucune sélection n’est
   affichée.
-- Le classement est une heuristique transparente, pas une probabilité de
-  victoire et ne garantit aucun gain. Les sources consultées et les limites de
-  données sont affichées dans l’application.
+- Le score de repos est une heuristique (14 à 60 jours favorisés) et les gains
+  carrière sont un indicateur de classe, pas de forme actuelle. Le propriétaire
+  est affiché s’il est publié, sans lui attribuer un taux de réussite non
+  vérifié. Le classement n’est pas une probabilité de victoire et ne garantit
+  aucun gain ; les preuves disponibles sont affichées dans l’application.
 - Le connecteur Geny est isolé dans `src/providers/`. Les pages publiques
   peuvent évoluer ; une source inaccessible ou modifiée est signalée au lieu
   d’être remplacée silencieusement.

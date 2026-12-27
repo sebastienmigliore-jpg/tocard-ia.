@@ -17,7 +17,7 @@ const provider = {
     const sourceWarnings = [...race.sourceWarnings];
     const sources = [...race.sources];
     const [geny, zeturf] = await Promise.all([
-      genyProvider.enrichStarters(race.starters),
+      genyProvider.enrichStarters(race.starters, { raceId: race.id, raceDate: race.date }),
       zeturfProvider.getSelection(race.zeturfId, race.racecourse).then(
         (result) => ({ result }),
         (error) => ({ error }),

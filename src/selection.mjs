@@ -35,13 +35,34 @@ function validProfile(profile) {
 }
 
 function formPoints(performances) {
-  if (!Array.isArray(performances) || performances.length < 5) return null;
-  return performances.slice(0, 5).reduce((score, place) => {
+  if (!Array.isArray(performances)) return null;
+  const recent = performances.slice(0, 5);
+  const knownResults = recent.filter((place) => (
+    Number.isInteger(Number(place)) && Number(place) >= 1 && Number(place) <= 30
+  ));
+  if (knownResults.length < 3) return null;
+  return recent.reduce((score, place) => {
     const numericPlace = Number(place);
     return score + (Number.isInteger(numericPlace) && numericPlace >= 1 && numericPlace <= 6
       ? 7 - numericPlace
       : 0);
   }, 0);
+}
+
+function knownFormCount(performances) {
+  return Array.isArray(performances)
+    ? performances.slice(0, 5).filter((place) => (
+      Number.isInteger(Number(place)) && Number(place) >= 1 && Number(place) <= 30
+    )).length
+    : 0;
+}
+
+function restScore(days) {
+  if (!Number.isFinite(days) || days < 0) return null;
+  if (days >= 14 && days <= 60) return 1;
+  if (days >= 7 && days <= 90) return 0.7;
+  if (days <= 120) return 0.4;
+  return 0.2;
 }
 
 function podiumCount(performances) {
@@ -58,6 +79,7 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
   const horses = starters.map((starter) => ({
     ...starter,
     form: formPoints(starter.performances),
+    formStarts: knownFormCount(starter.performances),
     recentPodiums: Array.isArray(starter.performances) ? podiumCount(starter.performances) : 0,
     marketPlaceRank: null,
     zeturfRank: null,
@@ -78,6 +100,9 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
   const normalizedCareerPlaces = normalize(horses.map((horse) => (
     Number.isFinite(horse.careerPlaceRate) ? horse.careerPlaceRate : null
   )));
+  const normalizedEarnings = normalize(horses.map((horse) => (
+    Number.isFinite(horse.earnings) && horse.earnings > 0 ? Math.log1p(horse.earnings) : null
+  )));
   const normalizedDrivers = normalize(horses.map((horse) => (
     validProfile(horse.driverStats) ? horse.driverStats.podiumRate : null
   )));
@@ -97,6 +122,8 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
     const supportingSignals = [
       normalizedPlaceMarket[index],
       normalizedCareerPlaces[index],
+      normalizedEarnings[index],
+      restScore(horse.daysRest),
       normalizedZeturf[index],
       normalizedDrivers[index],
       normalizedTrainers[index],
@@ -105,16 +132,24 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
       ...horse,
       formScore: normalizedForm[index],
       placeScore: mean([normalizedForm[index], ...supportingSignals]),
-      supportingSignalCount: supportingSignals.filter(Number.isFinite).length,
+      analysisSignalCount: [
+        normalizedForm[index],
+        normalizedPlaceMarket[index],
+        normalizedCareerPlaces[index],
+        normalizedEarnings[index],
+        restScore(horse.daysRest),
+        normalizedZeturf[index],
+        normalizedDrivers[index],
+        normalizedTrainers[index],
+      ].filter(Number.isFinite).length,
     };
   });
 
   const candidates = ranked
     .filter((horse) => (
-      horse.form !== null
-      && horse.recentPodiums > 0
-      && validOdds(horse.winOdds)
+      validOdds(horse.winOdds)
       && horse.winOdds.min > minimumWinOdds
+      && horse.analysisSignalCount > 0
     ))
     .sort((left, right) => (
       right.placeScore - left.placeScore
@@ -126,10 +161,14 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
   const selections = candidates.slice(0, 3).map((horse) => ({
     ...horse,
     evidence: [
-      `${horse.recentPodiums}/5 arrivées dans les trois premiers`,
+      horse.recentPodiums > 0 ? `${horse.recentPodiums}/5 podiums récents` : null,
+      Number.isFinite(horse.form) ? `forme récente ${horse.form}/${horse.formStarts * 6}` : null,
       horse.winOdds?.source ? `${horse.winOdds.source} ${horse.winOdds.min}` : null,
       validOdds(horse.placeOdds) ? `cote placé ${horse.placeOdds.min}–${horse.placeOdds.max}` : null,
       Number.isFinite(horse.careerPlaceRate) ? `${Math.round(horse.careerPlaceRate)} % de places en carrière` : null,
+      Number.isFinite(horse.earnings) ? `gains carrière ${new Intl.NumberFormat("fr-FR").format(horse.earnings)} €` : null,
+      horse.owner ? `propriétaire ${horse.owner}` : null,
+      Number.isFinite(horse.daysRest) ? `${horse.daysRest} jours de repos` : null,
       horse.zeturfRank ? `ZEturf ${horse.zeturfRank}e choix` : null,
       validProfile(horse.driverStats) ? `driver ${Math.round(horse.driverStats.podiumRate)} % podium` : null,
       validProfile(horse.trainerStats) ? `entraîneur ${Math.round(horse.trainerStats.podiumRate)} % podium` : null,
@@ -138,11 +177,13 @@ export function createSelections(starters, { zeturfRanks = [], minimumWinOdds = 
 
   let reason;
   if (selections.length > 0) {
-    reason = `Outsiders retenus : cote de référence Geny strictement supérieure à ${minimumWinOdds}/1 et au moins une arrivée dans les trois premiers sur les cinq dernières performances. Les recoupements disponibles affinent le classement ; la cote peut évoluer et ce classement n’est pas une probabilité.`;
+    reason = `Outsiders retenus : cote de référence Geny strictement supérieure à ${minimumWinOdds}/1. Le classement croise la forme récente, le repos, les gains et les statistiques disponibles du driver et de l’entraîneur ; les données absentes ne sont pas inventées. Ce score n’est pas une probabilité.`;
   } else if (ranked.every((horse) => !validOdds(horse.winOdds))) {
     reason = "Les cotes de référence Geny ne sont pas disponibles : impossible de confirmer une grosse cote sans les inventer.";
+  } else if (!ranked.some((horse) => validOdds(horse.winOdds) && horse.winOdds.min > minimumWinOdds)) {
+    reason = `Aucun partant n’a une cote de référence Geny strictement supérieure à ${minimumWinOdds}/1.`;
   } else {
-    reason = `Aucun partant ne réunit une cote de référence Geny strictement supérieure à ${minimumWinOdds}/1 et une arrivée récente dans les trois premiers.`;
+    reason = `Les partants dépassant ${minimumWinOdds}/1 n’ont pas assez de données de forme ou de profil vérifiables pour produire une analyse crédible.`;
   }
 
   return { selections, outsiderConfirmed: selections.length > 0, reason };

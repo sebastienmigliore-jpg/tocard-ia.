@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   chooseGenyPerson,
   createGenyProvider,
+  parseGenyHorseProfile,
   parseGenyPartants,
   parseGenyProfileStats,
   parseGenyProgramme,
@@ -75,9 +76,9 @@ test("reads race numbers and URLs from the public Geny daily program", () => {
 test("extracts Geny runners, recent form and reference odds without guessing missing quotes", () => {
   const starters = parseGenyPartants(`
     <table id="tableau_partants">
-      <thead><tr><th>N°</th><th>Cheval</th><th>Driver</th><th>Entraîneur</th><th>Musique</th><th>Cotes références</th></tr></thead>
+      <thead><tr><th>N°</th><th>Cheval</th><th>Jockey</th><th>Entraîneur</th><th>Musique</th><th>Cotes références</th><th>Propriétaire</th><th>Gains</th></tr></thead>
       <tbody>
-        <tr><td>4</td><td><a>Belle Étoile</a></td><td>A. Raffin</td><td>J. Dupont</td><td>1a 2a Da 4a 3a</td><td>22,4</td></tr>
+        <tr><td>4</td><td><a href="/fr/cheval/123/course/456">Belle Étoile</a></td><td>A. Raffin</td><td>J. Dupont</td><td>1a 2a Da 4a 3a</td><td>22,4</td><td>Écurie du Test</td><td>125 000 €</td></tr>
         <tr><td>5</td><td>Sans Cote</td><td></td><td></td><td>1a 2a 3a 4a 5a</td><td></td></tr>
       </tbody>
     </table>
@@ -85,6 +86,9 @@ test("extracts Geny runners, recent form and reference odds without guessing mis
 
   assert.equal(starters.length, 2);
   assert.equal(starters[0].name, "Belle Étoile");
+  assert.equal(starters[0].horseProfileId, 123);
+  assert.equal(starters[0].owner, "Écurie du Test");
+  assert.equal(starters[0].earnings, 125000);
   assert.deepEqual(starters[0].performances, [1, 2, null, 4, 3]);
   assert.deepEqual(starters[0].winOdds, {
     min: 22.4,
@@ -92,6 +96,28 @@ test("extracts Geny runners, recent form and reference odds without guessing mis
     source: "cote de référence Geny",
   });
   assert.equal(starters[1].winOdds, null);
+});
+
+test("reads owner, career earnings, dated form and rest days from a Geny horse profile", () => {
+  const payload = JSON.stringify({
+    cheval: {
+      proprietaire: { nom: "Écurie du Test" },
+      gainsCarriere: 125000,
+    },
+    performances: [
+      { rang: 4, reunion: { dateReunion: "2026-12-10" } },
+      { rang: 2, reunion: { dateReunion: "2026-11-28" } },
+      { rang: 8, reunion: { dateReunion: "2026-11-12" } },
+    ],
+  });
+  const html = `<script>self.__next_f.push([1,${JSON.stringify(payload)}])</script>`;
+
+  assert.deepEqual(parseGenyHorseProfile(html, "2026-12-27"), {
+    owner: "Écurie du Test",
+    earnings: 125000,
+    performances: [4, 2, 8],
+    daysRest: 17,
+  });
 });
 
 test("loads daily races and selected Geny runners using only public Geny pages", async () => {
@@ -137,4 +163,39 @@ test("loads daily races and selected Geny runners using only public Geny pages",
   assert.equal(race.starters[0].name, "Belle Étoile");
   assert.equal(race.starters[0].winOdds.min, 22.4);
   assert.ok(requests.every((url) => url.startsWith("https://www.geny.com/")));
+});
+
+test("enriches high-odds runners with their Geny horse form, earnings, owner, and rest", async () => {
+  const profilePayload = JSON.stringify({
+    cheval: { proprietaire: { nom: "Écurie du Test" }, gainsCarriere: 125000 },
+    performances: [
+      { rang: 4, reunion: { dateReunion: "2026-12-10" } },
+      { rang: 2, reunion: { dateReunion: "2026-11-28" } },
+      { rang: 8, reunion: { dateReunion: "2026-11-12" } },
+    ],
+  });
+  const profileHtml = `<script>self.__next_f.push([1,${JSON.stringify(profilePayload)}])</script>`;
+  const provider = createGenyProvider({
+    now: () => Date.parse("2026-12-27T12:00:00.000Z"),
+    sleep: async () => {},
+    fetchImpl: async (url) => new Response(
+      String(url).endsWith("/robots.txt") ? "User-agent: *\nAllow: /" : profileHtml,
+      { status: 200 },
+    ),
+  });
+
+  const result = await provider.enrichStarters([{
+    id: "horse-4",
+    number: 4,
+    name: "Belle Étoile",
+    horseProfileId: 456,
+    winOdds: { min: 28, max: 36 },
+    performances: [1, 2, null, 4, 3],
+  }], { raceId: "123", raceDate: "2026-12-27" });
+
+  assert.equal(result.starters[0].owner, "Écurie du Test");
+  assert.equal(result.starters[0].earnings, 125000);
+  assert.deepEqual(result.starters[0].performances, [4, 2, 8]);
+  assert.equal(result.starters[0].daysRest, 17);
+  assert.ok(result.sources.some(({ url }) => url.endsWith("/fr/cheval/456/course/123")));
 });
