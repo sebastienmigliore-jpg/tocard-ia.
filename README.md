@@ -30,7 +30,7 @@ connectée et redéploiera à chaque mise à jour.
 - Les pages ne sont consultées qu'à la demande, mises en cache brièvement et
   lues avec un délai entre les requêtes. Les refus 403/429 et les interdictions
   de `robots.txt` ne sont jamais contournés.
-- Le modèle exige une cote de référence Geny d’au moins 20 et au moins une
+- Le modèle exige une cote de référence Geny strictement supérieure à 20/1 et au moins une
   arrivée dans les trois premiers sur les cinq dernières performances. Les
   signaux complémentaires (choix ZEturf et statistiques de podium du driver ou
   de l’entraîneur) améliorent le classement quand ils sont disponibles, mais

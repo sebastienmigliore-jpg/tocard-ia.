@@ -49,6 +49,15 @@ test("does not suppress a 20/1 runner with recent podium form when independent s
   assert.match(result.reason, /au moins une arrivée dans les trois premiers/);
 });
 
+test("requires odds strictly above 20/1 and excludes a runner quoted at exactly 20/1", () => {
+  const result = createSelections([
+    horse(3, [1, 2, 4, 5, 6], { min: 20, max: 24 }),
+    horse(7, [2, 3, 6, 4, 5], { min: 20.1, max: 30 }),
+  ]);
+
+  assert.deepEqual(result.selections.map(({ number }) => number), [7]);
+});
+
 test("uses valid Geny career statistics only when the profile has enough starts", () => {
   const result = createSelections([
     {
